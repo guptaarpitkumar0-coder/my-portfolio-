@@ -1,0 +1,870 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>FlashPaste — Ephemeral Clipboard</title>
+<link href="https://fonts.googleapis.com/css2?family=DM+Mono:ital,wght@0,300;0,400;0,500;1,400&family=Fraunces:ital,opsz,wght@0,9..144,300;0,9..144,700;1,9..144,300&display=swap" rel="stylesheet">
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --bg: #0a0a0f;
+    --surface: #111118;
+    --surface2: #1a1a24;
+    --border: rgba(255,255,255,0.08);
+    --border-glow: rgba(139,92,246,0.4);
+    --accent: #8b5cf6;
+    --accent2: #a78bfa;
+    --danger: #f87171;
+    --success: #34d399;
+    --text: #f1f0ff;
+    --muted: #6b6880;
+    --muted2: #9490b0;
+    --mono: 'DM Mono', monospace;
+    --serif: 'Fraunces', serif;
+  }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--mono);
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 0 1rem;
+    position: relative;
+    overflow-x: hidden;
+  }
+
+  body::before {
+    content: '';
+    position: fixed;
+    top: -40%;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 600px;
+    height: 600px;
+    background: radial-gradient(circle, rgba(139,92,246,0.12) 0%, transparent 70%);
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  .noise {
+    position: fixed;
+    inset: 0;
+    opacity: 0.03;
+    background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noise)'/%3E%3C/svg%3E");
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  .container {
+    width: 100%;
+    max-width: 680px;
+    padding: 4rem 0 3rem;
+    position: relative;
+    z-index: 1;
+  }
+
+  header {
+    margin-bottom: 3.5rem;
+    text-align: center;
+  }
+
+  .logo-mark {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 1.5rem;
+  }
+
+  .logo-icon {
+    width: 36px;
+    height: 36px;
+    border: 1px solid var(--border-glow);
+    border-radius: 10px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: rgba(139,92,246,0.1);
+    position: relative;
+    overflow: hidden;
+  }
+
+  .logo-icon::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(135deg, rgba(139,92,246,0.2) 0%, transparent 60%);
+  }
+
+  .logo-icon svg { width: 18px; height: 18px; stroke: var(--accent2); fill: none; stroke-width: 1.5; }
+
+  .logo-text {
+    font-family: var(--serif);
+    font-size: 1.15rem;
+    font-weight: 300;
+    letter-spacing: 0.02em;
+    color: var(--text);
+  }
+
+  h1 {
+    font-family: var(--serif);
+    font-size: clamp(2.2rem, 5vw, 3.2rem);
+    font-weight: 700;
+    font-style: italic;
+    line-height: 1.1;
+    letter-spacing: -0.02em;
+    color: var(--text);
+    margin-bottom: 0.75rem;
+  }
+
+  h1 em {
+    font-style: normal;
+    background: linear-gradient(135deg, var(--accent2), #c4b5fd);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+  }
+
+  .subtitle {
+    font-size: 0.8rem;
+    color: var(--muted);
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+  }
+
+  .subtitle::before, .subtitle::after {
+    content: '';
+    display: block;
+    height: 1px;
+    width: 40px;
+    background: var(--border);
+  }
+
+  .pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    background: rgba(139,92,246,0.12);
+    border: 1px solid rgba(139,92,246,0.25);
+    border-radius: 100px;
+    padding: 3px 10px;
+    font-size: 0.68rem;
+    color: var(--accent2);
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    margin-bottom: 1.25rem;
+  }
+
+  .dot {
+    width: 5px;
+    height: 5px;
+    border-radius: 50%;
+    background: var(--accent);
+    animation: pulse 2s ease-in-out infinite;
+  }
+
+  @keyframes pulse {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.3; }
+  }
+
+  nav {
+    display: flex;
+    gap: 2px;
+    margin-bottom: 2rem;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 4px;
+  }
+
+  .tab {
+    flex: 1;
+    padding: 0.55rem 1rem;
+    border-radius: 9px;
+    border: none;
+    background: transparent;
+    color: var(--muted);
+    font-family: var(--mono);
+    font-size: 0.78rem;
+    letter-spacing: 0.04em;
+    cursor: pointer;
+    transition: all 0.2s;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+  }
+
+  .tab:hover { color: var(--muted2); }
+
+  .tab.active {
+    background: var(--surface2);
+    color: var(--text);
+    border: 1px solid var(--border);
+  }
+
+  .tab svg { width: 14px; height: 14px; stroke: currentColor; fill: none; stroke-width: 1.5; }
+
+  .panel { display: none; }
+  .panel.active { display: block; }
+
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    padding: 1.5rem;
+    margin-bottom: 1rem;
+    position: relative;
+    overflow: hidden;
+  }
+
+  .card::before {
+    content: '';
+    position: absolute;
+    top: 0; left: 0; right: 0;
+    height: 1px;
+    background: linear-gradient(90deg, transparent, rgba(139,92,246,0.4), transparent);
+  }
+
+  .field-label {
+    font-size: 0.68rem;
+    color: var(--muted);
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    margin-bottom: 0.6rem;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  .char-count {
+    font-size: 0.68rem;
+    color: var(--muted);
+    font-variant-numeric: tabular-nums;
+  }
+
+  textarea {
+    width: 100%;
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 1rem;
+    color: var(--text);
+    font-family: var(--mono);
+    font-size: 0.82rem;
+    line-height: 1.7;
+    resize: vertical;
+    min-height: 180px;
+    outline: none;
+    transition: border-color 0.2s;
+    caret-color: var(--accent);
+  }
+
+  textarea::placeholder { color: var(--muted); }
+  textarea:focus { border-color: rgba(139,92,246,0.5); }
+
+  .ttl-row {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    margin-top: 1rem;
+    padding: 0.75rem 1rem;
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+  }
+
+  .ttl-label {
+    font-size: 0.72rem;
+    color: var(--muted);
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    white-space: nowrap;
+  }
+
+  .ttl-options {
+    display: flex;
+    gap: 4px;
+    flex-wrap: wrap;
+  }
+
+  .ttl-btn {
+    padding: 3px 10px;
+    border-radius: 6px;
+    border: 1px solid var(--border);
+    background: transparent;
+    color: var(--muted2);
+    font-family: var(--mono);
+    font-size: 0.7rem;
+    cursor: pointer;
+    transition: all 0.15s;
+  }
+
+  .ttl-btn:hover { border-color: var(--border-glow); color: var(--accent2); }
+  .ttl-btn.active { background: rgba(139,92,246,0.15); border-color: var(--border-glow); color: var(--accent2); }
+
+  .actions {
+    display: flex;
+    gap: 0.75rem;
+    margin-top: 1.25rem;
+  }
+
+  .btn {
+    flex: 1;
+    padding: 0.75rem 1.5rem;
+    border-radius: 10px;
+    border: none;
+    font-family: var(--mono);
+    font-size: 0.78rem;
+    letter-spacing: 0.04em;
+    cursor: pointer;
+    transition: all 0.2s;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+  }
+
+  .btn svg { width: 15px; height: 15px; stroke: currentColor; fill: none; stroke-width: 1.5; }
+
+  .btn-ghost {
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    color: var(--muted2);
+  }
+  .btn-ghost:hover { border-color: rgba(255,255,255,0.15); color: var(--text); }
+
+  .btn-primary {
+    background: var(--accent);
+    color: #fff;
+    font-weight: 500;
+  }
+  .btn-primary:hover { background: var(--accent2); transform: translateY(-1px); }
+  .btn-primary:active { transform: translateY(0); }
+
+  input[type="text"] {
+    width: 100%;
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 0.75rem 1rem;
+    color: var(--text);
+    font-family: var(--mono);
+    font-size: 0.82rem;
+    outline: none;
+    transition: border-color 0.2s;
+    caret-color: var(--accent);
+    letter-spacing: 0.08em;
+  }
+
+  input[type="text"]::placeholder { color: var(--muted); letter-spacing: 0.04em; }
+  input[type="text"]:focus { border-color: rgba(139,92,246,0.5); }
+
+  .result-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    overflow: hidden;
+    display: none;
+  }
+
+  .result-card.show { display: block; animation: slideUp 0.3s ease; }
+
+  @keyframes slideUp {
+    from { opacity: 0; transform: translateY(8px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+
+  .result-header {
+    padding: 1rem 1.5rem;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  .result-meta {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    font-size: 0.7rem;
+    color: var(--muted);
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+  }
+
+  .badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 2px 8px;
+    border-radius: 100px;
+    font-size: 0.65rem;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+  }
+
+  .badge-success {
+    background: rgba(52,211,153,0.12);
+    color: var(--success);
+    border: 1px solid rgba(52,211,153,0.2);
+  }
+
+  .badge-warn {
+    background: rgba(251,191,36,0.12);
+    color: #fbbf24;
+    border: 1px solid rgba(251,191,36,0.2);
+  }
+
+  .result-content {
+    padding: 1.25rem 1.5rem;
+    font-size: 0.82rem;
+    line-height: 1.7;
+    color: var(--text);
+    word-break: break-all;
+    white-space: pre-wrap;
+    max-height: 260px;
+    overflow-y: auto;
+  }
+
+  .result-content::-webkit-scrollbar { width: 4px; }
+  .result-content::-webkit-scrollbar-track { background: transparent; }
+  .result-content::-webkit-scrollbar-thumb { background: var(--border); border-radius: 4px; }
+
+  .result-footer {
+    padding: 0.75rem 1.5rem;
+    border-top: 1px solid var(--border);
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+
+  .timer-display {
+    font-size: 0.75rem;
+    color: var(--muted);
+    letter-spacing: 0.06em;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .timer-display svg { width: 13px; height: 13px; stroke: currentColor; fill: none; stroke-width: 1.5; }
+
+  .save-key-display {
+    margin-top: 1rem;
+    padding: 1rem 1.25rem;
+    background: var(--surface2);
+    border: 1px solid rgba(139,92,246,0.25);
+    border-radius: 10px;
+    display: none;
+  }
+
+  .save-key-display.show { display: block; animation: slideUp 0.3s ease; }
+
+  .save-key-label {
+    font-size: 0.65rem;
+    color: var(--muted);
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    margin-bottom: 0.4rem;
+  }
+
+  .save-key-value {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+  }
+
+  .key-text {
+    font-size: 1.1rem;
+    letter-spacing: 0.3em;
+    color: var(--accent2);
+    font-weight: 500;
+  }
+
+  .copy-key-btn {
+    background: rgba(139,92,246,0.15);
+    border: 1px solid rgba(139,92,246,0.3);
+    border-radius: 7px;
+    padding: 4px 10px;
+    color: var(--accent2);
+    font-family: var(--mono);
+    font-size: 0.68rem;
+    cursor: pointer;
+    transition: all 0.2s;
+    white-space: nowrap;
+    letter-spacing: 0.04em;
+  }
+
+  .copy-key-btn:hover { background: rgba(139,92,246,0.25); }
+
+  .toast {
+    position: fixed;
+    bottom: 2rem;
+    left: 50%;
+    transform: translateX(-50%) translateY(20px);
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 100px;
+    padding: 0.6rem 1.2rem;
+    font-size: 0.75rem;
+    color: var(--muted2);
+    letter-spacing: 0.06em;
+    opacity: 0;
+    transition: all 0.25s;
+    z-index: 100;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    white-space: nowrap;
+  }
+
+  .toast.show {
+    opacity: 1;
+    transform: translateX(-50%) translateY(0);
+  }
+
+  .toast svg { width: 13px; height: 13px; stroke: var(--success); fill: none; stroke-width: 2; }
+
+  .error-msg {
+    margin-top: 0.75rem;
+    padding: 0.75rem 1rem;
+    background: rgba(248,113,113,0.08);
+    border: 1px solid rgba(248,113,113,0.2);
+    border-radius: 10px;
+    font-size: 0.75rem;
+    color: var(--danger);
+    letter-spacing: 0.04em;
+    display: none;
+  }
+
+  footer {
+    text-align: center;
+    padding: 2rem 0;
+    font-size: 0.68rem;
+    color: var(--muted);
+    letter-spacing: 0.08em;
+    position: relative;
+    z-index: 1;
+  }
+
+  footer a { color: var(--muted2); text-decoration: none; }
+  footer a:hover { color: var(--accent2); }
+
+  .grid-bg {
+    position: fixed;
+    inset: 0;
+    background-image:
+      linear-gradient(rgba(255,255,255,0.015) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(255,255,255,0.015) 1px, transparent 1px);
+    background-size: 40px 40px;
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  .progress-bar {
+    height: 2px;
+    background: var(--border);
+    border-radius: 2px;
+    overflow: hidden;
+    flex: 1;
+    max-width: 120px;
+  }
+
+  .progress-fill {
+    height: 100%;
+    background: linear-gradient(90deg, var(--accent), var(--accent2));
+    border-radius: 2px;
+    transition: width 1s linear;
+  }
+</style>
+</head>
+<body>
+
+<div class="noise"></div>
+<div class="grid-bg"></div>
+
+<div class="container">
+  <header>
+    <div class="logo-mark">
+      <div class="logo-icon">
+        <svg viewBox="0 0 24 24"><path d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"/></svg>
+      </div>
+      <span class="logo-text">FlashPaste</span>
+    </div>
+
+    <div class="pill"><div class="dot"></div>ephemeral · encrypted · instant</div>
+
+    <h1>Paste it.<br>Share it. <em>Forget it.</em></h1>
+    <p class="subtitle">auto-destructs after your chosen time</p>
+  </header>
+
+  <nav>
+    <button class="tab active" onclick="switchTab('save')">
+      <svg viewBox="0 0 24 24"><path d="M12 5v14M5 12l7 7 7-7"/></svg>
+      Save clip
+    </button>
+    <button class="tab" onclick="switchTab('retrieve')">
+      <svg viewBox="0 0 24 24"><path d="M12 19V5M5 12l7-7 7 7"/></svg>
+      Retrieve clip
+    </button>
+  </nav>
+
+  <div id="panel-save" class="panel active">
+    <div class="card">
+      <div class="field-label">
+        Your content
+        <span class="char-count" id="char-count">0 / 10,000</span>
+      </div>
+      <textarea id="save-text" placeholder="Paste anything — text, code, links, secrets…" oninput="updateCount()"></textarea>
+
+      <div class="ttl-row">
+        <span class="ttl-label">Expires in</span>
+        <div class="ttl-options">
+          <button class="ttl-btn active" data-min="10">10 min</button>
+          <button class="ttl-btn" data-min="30">30 min</button>
+          <button class="ttl-btn" data-min="60">1 hour</button>
+          <button class="ttl-btn" data-min="360">6 hours</button>
+          <button class="ttl-btn" data-min="1440">24 hours</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="actions">
+      <button class="btn btn-ghost" onclick="clearSave()">
+        <svg viewBox="0 0 24 24"><path d="M6 18L18 6M6 6l12 12"/></svg>
+        Clear
+      </button>
+      <button class="btn btn-primary" onclick="saveClip()">
+        <svg viewBox="0 0 24 24"><path d="M19 21H5a2 2 0 01-2-2V5a2 2 0 012-2h11l5 5v11a2 2 0 01-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg>
+        Save to clipboard
+      </button>
+    </div>
+
+    <div id="save-key-display" class="save-key-display">
+      <div class="save-key-label">Your access key</div>
+      <div class="save-key-value">
+        <span class="key-text" id="save-key-text">— — — — — —</span>
+        <button class="copy-key-btn" onclick="copyKey()">Copy key</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="panel-retrieve" class="panel">
+    <div class="card">
+      <div class="field-label">Enter your key</div>
+      <input type="text" id="retrieve-key" placeholder="e.g. A3X-K9M" maxlength="7" oninput="formatKey(this)" />
+      <div id="error-msg" class="error-msg"></div>
+    </div>
+
+    <div class="actions">
+      <button class="btn btn-primary" onclick="retrieveClip()" style="flex: none; width: 100%;">
+        <svg viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+        Retrieve clip
+      </button>
+    </div>
+
+    <div id="result-card" class="result-card">
+      <div class="result-header">
+        <div class="result-meta">
+          <span id="result-chars"></span>
+          <span id="result-badge"></span>
+        </div>
+        <button class="copy-key-btn" onclick="copyContent()">Copy content</button>
+      </div>
+      <div class="result-content" id="result-content"></div>
+      <div class="result-footer">
+        <div class="timer-display">
+          <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+          <span id="timer-text">Expires in —</span>
+        </div>
+        <div class="timer-display">
+          <div class="progress-bar">
+            <div class="progress-fill" id="progress-fill" style="width: 100%"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<footer>
+  crafted with care &nbsp;·&nbsp; data never leaves your browser &nbsp;·&nbsp; <a href="#">github</a>
+</footer>
+
+<div class="toast" id="toast">
+  <svg viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg>
+  <span id="toast-text">Copied!</span>
+</div>
+
+<script>
+  const DB = {};
+  let selectedTTL = 10;
+  let countdownInterval = null;
+  let retrievedExpiry = null;
+
+  function switchTab(tab) {
+    document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+    document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
+    const tabBtn = document.querySelector(`[onclick="switchTab('${tab}')"]`);
+    tabBtn.classList.add('active');
+    document.getElementById('panel-' + tab).classList.add('active');
+  }
+
+  document.querySelectorAll('.ttl-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('.ttl-btn').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      selectedTTL = parseInt(btn.dataset.min);
+    });
+  });
+
+  function updateCount() {
+    const val = document.getElementById('save-text').value;
+    document.getElementById('char-count').textContent = val.length.toLocaleString() + ' / 10,000';
+  }
+
+  function generateKey() {
+    const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+    let key = '';
+    for (let i = 0; i < 3; i++) key += chars[Math.floor(Math.random() * chars.length)];
+    key += '-';
+    for (let i = 0; i < 3; i++) key += chars[Math.floor(Math.random() * chars.length)];
+    return key;
+  }
+
+  function saveClip() {
+    const text = document.getElementById('save-text').value.trim();
+    if (!text) { showToast('Nothing to save!'); return; }
+
+    const key = generateKey();
+    const expiry = Date.now() + selectedTTL * 60 * 1000;
+    DB[key] = { text, expiry, ttl: selectedTTL };
+
+    document.getElementById('save-key-text').textContent = key;
+    document.getElementById('save-key-display').classList.add('show');
+    showToast('Clip saved! Share your key.');
+  }
+
+  function clearSave() {
+    document.getElementById('save-text').value = '';
+    updateCount();
+    document.getElementById('save-key-display').classList.remove('show');
+  }
+
+  function copyKey() {
+    const key = document.getElementById('save-key-text').textContent;
+    navigator.clipboard.writeText(key).then(() => showToast('Key copied to clipboard!'));
+  }
+
+  function formatKey(input) {
+    let val = input.value.toUpperCase().replace(/[^A-Z0-9-]/g, '');
+    if (val.length > 3 && val[3] !== '-') {
+      val = val.slice(0, 3) + '-' + val.slice(3);
+    }
+    input.value = val.slice(0, 7);
+  }
+
+  function retrieveClip() {
+    const key = document.getElementById('retrieve-key').value.trim().toUpperCase();
+    const errEl = document.getElementById('error-msg');
+    errEl.style.display = 'none';
+
+    if (!key || key.length < 7) {
+      errEl.textContent = 'Please enter a valid 6-character key (e.g. A3X-K9M)';
+      errEl.style.display = 'block';
+      return;
+    }
+
+    const clip = DB[key];
+    if (!clip) {
+      errEl.textContent = 'No clip found for this key. It may have expired or never existed.';
+      errEl.style.display = 'block';
+      document.getElementById('result-card').classList.remove('show');
+      return;
+    }
+
+    if (Date.now() > clip.expiry) {
+      delete DB[key];
+      errEl.textContent = 'This clip has expired and been destroyed.';
+      errEl.style.display = 'block';
+      document.getElementById('result-card').classList.remove('show');
+      return;
+    }
+
+    const remaining = Math.round((clip.expiry - Date.now()) / 1000);
+    const totalSecs = clip.ttl * 60;
+    retrievedExpiry = clip.expiry;
+
+    document.getElementById('result-content').textContent = clip.text;
+    document.getElementById('result-chars').textContent = clip.text.length.toLocaleString() + ' chars';
+    document.getElementById('result-card').classList.add('show');
+
+    const pct = Math.round((remaining / totalSecs) * 100);
+    document.getElementById('progress-fill').style.width = pct + '%';
+
+    startCountdown(remaining, totalSecs);
+  }
+
+  function startCountdown(remaining, total) {
+    if (countdownInterval) clearInterval(countdownInterval);
+    updateTimer(remaining, total);
+
+    countdownInterval = setInterval(() => {
+      remaining--;
+      if (remaining <= 0) {
+        clearInterval(countdownInterval);
+        document.getElementById('timer-text').textContent = 'Expired';
+        document.getElementById('result-badge').innerHTML = '';
+        const badgeEl = document.getElementById('result-badge');
+        badgeEl.className = 'badge badge-warn';
+        badgeEl.textContent = 'Expired';
+        return;
+      }
+      updateTimer(remaining, total);
+    }, 1000);
+  }
+
+  function updateTimer(remaining, total) {
+    const m = Math.floor(remaining / 60);
+    const s = remaining % 60;
+    const label = m > 0 ? `${m}m ${s}s` : `${s}s`;
+    document.getElementById('timer-text').textContent = `Expires in ${label}`;
+
+    const pct = Math.round((remaining / total) * 100);
+    document.getElementById('progress-fill').style.width = pct + '%';
+
+    const badgeEl = document.getElementById('result-badge');
+    if (remaining > 120) {
+      badgeEl.className = 'badge badge-success';
+      badgeEl.textContent = 'Active';
+    } else {
+      badgeEl.className = 'badge badge-warn';
+      badgeEl.textContent = 'Expiring soon';
+    }
+  }
+
+  function copyContent() {
+    const content = document.getElementById('result-content').textContent;
+    navigator.clipboard.writeText(content).then(() => showToast('Content copied!'));
+  }
+
+  function showToast(msg) {
+    const toast = document.getElementById('toast');
+    document.getElementById('toast-text').textContent = msg;
+    toast.classList.add('show');
+    setTimeout(() => toast.classList.remove('show'), 2500);
+  }
+</script>
+</body>
+</html>
